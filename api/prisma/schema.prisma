@@ -1,0 +1,135 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "debian-openssl-3.0.x"]
+}
+
+enum Stage {
+  SAVED
+  APPLIED
+  OA
+  SCREEN
+  TECH
+  HM
+  OFFER
+  ACCEPTED
+  REJECT
+  WITHDRAWN
+}
+
+model User {
+  id           String        @id @default(cuid())
+  email        String        @unique
+  password     String
+  name         String?
+  createdAt    DateTime      @default(now())
+  applications Application[]
+  contacts     Contact[]
+}
+
+model Company {
+  id       String        @id @default(cuid())
+  name     String        @unique
+  website  String?
+  location String?
+  notes    String?
+  roles    Application[]
+  contacts Contact[]
+}
+
+model Contact {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  companyId String?
+  company   Company? @relation(fields: [companyId], references: [id])
+  name      String
+  email     String?
+  phone     String?
+  title     String?
+  linkedin  String?
+  notes     String?
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+model Application {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  companyId  String?
+  company    Company? @relation(fields: [companyId], references: [id])
+
+  roleTitle  String
+  location   String?
+  source     String? // LinkedIn, referral, careers, etc.
+  url        String?
+  salaryNote String?
+  tags       String[] @default([])
+
+  stage      Stage    @default(SAVED)
+  statusNote String?
+  jdText     String?  // raw job description text
+  skills     String[] @default([]) // extracted keywords
+  appliedAt  DateTime?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  tasks      Task[]
+  docs       Document[]
+  notes      Note[]
+  history    StageChange[]
+
+  @@index([userId, stage])
+}
+
+/// Every stage move is logged: powers funnel, response rate and velocity metrics.
+model StageChange {
+  id            String      @id @default(cuid())
+  applicationId String
+  application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  from          Stage?
+  to            Stage
+  note          String?
+  at            DateTime    @default(now())
+
+  @@index([applicationId])
+}
+
+model Task {
+  id            String      @id @default(cuid())
+  applicationId String
+  application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  title         String
+  dueAt         DateTime
+  done          Boolean     @default(false)
+  remindedAt    DateTime?
+  createdAt     DateTime    @default(now())
+
+  @@index([applicationId])
+}
+
+model Document {
+  id            String      @id @default(cuid())
+  applicationId String
+  application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  kind          String      // resume|cover|portfolio|other
+  filename      String
+  mimeType      String?
+  size          Int?
+  url           String      // object storage key
+  createdAt     DateTime    @default(now())
+}
+
+model Note {
+  id            String      @id @default(cuid())
+  applicationId String
+  application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  content       String
+  createdAt     DateTime    @default(now())
+}
